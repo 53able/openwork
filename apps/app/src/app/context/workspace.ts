@@ -4,13 +4,21 @@ import type { Session } from "@opencode-ai/sdk/v2/client";
 
 import type {
   Client,
-  StartupPreference,
+  EngineRuntime,
+  MessageWithParts,
+  ModelRef,
   OnboardingStep,
+  OpencodeConnectStatus,
+  PendingPermission,
+  ProviderListItem,
+  SettingsTab,
+  StartupPreference,
+  TodoItem,
+  View,
+  WorkspaceConnectionState,
   WorkspaceDisplay,
   WorkspaceOpenworkConfig,
   WorkspacePreset,
-  WorkspaceConnectionState,
-  EngineRuntime,
 } from "../types";
 import {
   addOpencodeCacheHint,
@@ -68,11 +76,11 @@ import {
   type WorkspaceInfo,
 } from "../lib/tauri";
 import { waitForHealthy, createClient, type OpencodeAuth } from "../lib/opencode";
-import type { OpencodeConnectStatus, ProviderListItem } from "../types";
 import { t, currentLocale } from "../../i18n";
 import { filterProviderList, mapConfigProvidersToList } from "../utils/providers";
 import { buildDefaultWorkspaceBlueprint, normalizeWorkspaceOpenworkConfig } from "../lib/workspace-blueprints";
 import type { OpenworkServerStore } from "../connections/openwork-server-store";
+import { SandboxCreateProgressEventSchema } from "../types/tauri-sandbox";
 
 export type WorkspaceStore = ReturnType<typeof createWorkspaceStore>;
 
@@ -146,11 +154,11 @@ export function createWorkspaceStore(options: {
     updater: (current: Record<string, BlueprintSeedMessage[]>) => Record<string, BlueprintSeedMessage[]>,
   ) => void;
   setSelectedSessionId: (value: string | null) => void;
-  setMessages: (value: any[]) => void;
-  setTodos: (value: any[]) => void;
-  setPendingPermissions: (value: any[]) => void;
+  setMessages: (value: MessageWithParts[]) => void;
+  setTodos: (value: TodoItem[]) => void;
+  setPendingPermissions: (value: PendingPermission[]) => void;
   setSessionStatusById: (value: Record<string, string>) => void;
-  defaultModel: () => any;
+  defaultModel: () => ModelRef | null;
   modelVariant: () => string | null;
   refreshSkills: (options?: { force?: boolean }) => Promise<void>;
   refreshPlugins: () => Promise<void>;
@@ -158,8 +166,8 @@ export function createWorkspaceStore(options: {
   engineCustomBinPath?: () => string;
   opencodeEnableExa?: () => boolean;
   setEngineSource: (value: "path" | "sidecar" | "custom") => void;
-  setView: (value: any, sessionId?: string) => void;
-  setSettingsTab: (value: any) => void;
+  setView: (value: View, sessionId?: string) => void;
+  setSettingsTab: (value: SettingsTab) => void;
   isWindowsPlatform: () => boolean;
   openworkServer: OpenworkServerStore;
   openworkEnvWorkspaceId?: string | null;
@@ -830,14 +838,14 @@ export function createWorkspaceStore(options: {
     const selectById = (entry: OpenworkWorkspaceInfo) => Boolean(requestedWorkspaceId && entry?.id === requestedWorkspaceId);
 
     const workspaceById = requestedWorkspaceId
-      ? (items.find((item) => item?.id && selectById(item as any)) as OpenworkWorkspaceInfo | undefined)
+      ? (items.find((item) => Boolean(item?.id) && selectById(item)) as OpenworkWorkspaceInfo | undefined)
       : undefined;
     if (requestedWorkspaceId && !workspaceById) {
       throw new Error("OpenWork worker not found on that host.");
     }
 
     const workspaceByHint = hint
-      ? (items.find((item) => item?.id && selectByHint(item as any)) as OpenworkWorkspaceInfo | undefined)
+      ? (items.find((item) => Boolean(item?.id) && selectByHint(item)) as OpenworkWorkspaceInfo | undefined)
       : undefined;
 
     const workspace = (workspaceById ?? workspaceByHint ?? items[0]) as OpenworkWorkspaceInfo | undefined;
@@ -1902,7 +1910,7 @@ export function createWorkspaceStore(options: {
         healthTimeoutMs: resolveConnectHealthTimeoutMs(context?.reason),
         quiet: connectOptions?.quiet ?? false,
         navigate: connectOptions?.navigate ?? true,
-        authMode: auth && "mode" in auth ? (auth as any).mode : auth ? "basic" : "none",
+        authMode: !auth ? "none" : "mode" in auth ? (auth.mode ?? "basic") : "basic",
       });
       const quiet = connectOptions?.quiet ?? false;
       const navigate = connectOptions?.navigate ?? true;
@@ -2376,8 +2384,9 @@ export function createWorkspaceStore(options: {
       try {
         stopListen = await listen(
           "openwork://sandbox-create-progress",
-          (event: TauriEvent<{ runId?: string; stage?: string; message?: string; payload?: any }>) => {
-            const payload = event.payload ?? {};
+          (event: TauriEvent<unknown>) => {
+            const parsed = SandboxCreateProgressEventSchema.safeParse(event.payload ?? {});
+            const payload = parsed.success ? parsed.data : {};
             if ((payload.runId ?? "").trim() !== runId) return;
             const stage = String(payload.stage ?? "").trim();
             const message = String(payload.message ?? "").trim();

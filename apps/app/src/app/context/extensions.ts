@@ -25,7 +25,12 @@ import {
   writeOpencodeConfig,
   type OpencodeConfigFile,
 } from "../lib/tauri";
-import type { OpenworkHubRepo, OpenworkServerClient } from "../lib/openwork-server";
+import type { OpenworkHubRepo } from "../lib/openwork-server";
+import {
+  GitHubContentsListingSchema,
+  OpenworkHubSkillsListSchema,
+  OpencodeSkillListSchema,
+} from "../types/hub-skills";
 import { createWorkspaceContextKey } from "./workspace-context";
 import type { OpenworkServerStore } from "../connections/openwork-server-store";
 
@@ -232,7 +237,7 @@ export function createExtensionsStore(options: {
       options.openworkServer.openworkServerStatus() === "connected" &&
       openworkClient &&
       openworkCapabilities?.hub?.skills?.read &&
-      typeof (openworkClient as any).listHubSkills === "function";
+      typeof openworkClient.listHubSkills === "function";
 
     if (loadKey !== hubSkillsLoadKey) {
       hubSkillsLoaded = false;
@@ -256,7 +261,7 @@ export function createExtensionsStore(options: {
       }
 
       if (canUseOpenworkServer) {
-        const response = await (openworkClient as any).listHubSkills({
+        const response = await openworkClient.listHubSkills({
           repo: {
             owner: repo.owner,
             repo: repo.repo,
@@ -264,11 +269,12 @@ export function createExtensionsStore(options: {
           },
         });
         if (refreshHubSkillsAborted) return;
-        const next: HubSkillCard[] = Array.isArray(response?.items)
-          ? response.items.map((entry: any) => ({
-              name: String(entry.name ?? ""),
-              description: typeof entry.description === "string" ? entry.description : undefined,
-              trigger: typeof entry.trigger === "string" ? entry.trigger : undefined,
+        const parsed = OpenworkHubSkillsListSchema.safeParse(response);
+        const next: HubSkillCard[] = parsed.success
+          ? parsed.data.items.map((entry) => ({
+              name: entry.name,
+              description: entry.description,
+              trigger: entry.trigger,
               source: entry.source,
             }))
           : [];
@@ -290,11 +296,12 @@ export function createExtensionsStore(options: {
       if (!listingRes.ok) {
         throw new Error(`Failed to fetch hub catalog (${listingRes.status})`);
       }
-      const listing = (await listingRes.json()) as any;
-      const dirs: string[] = Array.isArray(listing)
-        ? listing
-            .filter((entry) => entry && entry.type === "dir" && typeof entry.name === "string")
-            .map((entry) => String(entry.name))
+      const listingUnknown = await listingRes.json();
+      const listingParsed = GitHubContentsListingSchema.safeParse(listingUnknown);
+      const dirs: string[] = listingParsed.success
+        ? listingParsed.data
+            .filter((entry) => entry.type === "dir" && typeof entry.name === "string")
+            .map((entry) => entry.name)
         : [];
 
       const next: HubSkillCard[] = dirs.map((dirName) => ({
@@ -335,7 +342,7 @@ export function createExtensionsStore(options: {
       openworkClient &&
       openworkWorkspaceId &&
       openworkCapabilities?.hub?.skills?.install &&
-      typeof (openworkClient as any).installHubSkill === "function";
+      typeof openworkClient.installHubSkill === "function";
 
     if (!canUseOpenworkServer) {
       if (isRemoteWorkspace) {
@@ -354,7 +361,7 @@ export function createExtensionsStore(options: {
         repo: repo.repo,
         ref: repo.ref,
       };
-      const result = await (openworkClient as any).installHubSkill(openworkWorkspaceId, trimmed, {
+      const result = await openworkClient.installHubSkill(openworkWorkspaceId, trimmed, {
         repo: repoOverride,
       });
       await refreshSkills({ force: true });
@@ -524,7 +531,9 @@ export function createExtensionsStore(options: {
 
       if (refreshSkillsAborted) return;
 
-      const rawClient = c as unknown as { _client?: { get: (input: { url: string }) => Promise<any> } };
+      const rawClient = c as unknown as {
+        _client?: { get: (input: { url: string }) => Promise<{ data?: unknown; error?: unknown }> };
+      };
       if (!rawClient._client) {
         throw new Error("OpenCode client unavailable.");
       }
@@ -536,21 +545,16 @@ export function createExtensionsStore(options: {
           err instanceof Error ? err.message : typeof err === "string" ? err : translate("skills.failed_to_load");
         throw new Error(message);
       }
-      const data = result.data as Array<{
-        name: string;
-        description: string;
-        location: string;
-      }>;
+      const dataParsed = OpencodeSkillListSchema.safeParse(result.data);
+      const data = dataParsed.success ? dataParsed.data : [];
 
       if (refreshSkillsAborted) return;
 
-      const next: SkillCard[] = Array.isArray(data)
-        ? data.map((entry) => ({
-            name: entry.name,
-            description: entry.description,
-            path: formatSkillPath(entry.location),
-          }))
-        : [];
+      const next: SkillCard[] = data.map((entry) => ({
+        name: entry.name,
+        description: entry.description,
+        path: formatSkillPath(entry.location),
+      }));
 
       setSkills(next);
       if (!next.length) {
@@ -1150,16 +1154,14 @@ export function createExtensionsStore(options: {
       openworkClient &&
       openworkWorkspaceId &&
       openworkCapabilities?.skills?.read &&
-      typeof (openworkClient as any).getSkill === "function";
+      typeof openworkClient.getSkill === "function";
 
     if (canUseOpenworkServer) {
       try {
         setSkillsStatus(null);
-        const result = await (openworkClient as OpenworkServerClient & { getSkill: any }).getSkill(
-          openworkWorkspaceId,
-          trimmed,
-          { includeGlobal: isLocalWorkspace },
-        );
+        const result = await openworkClient.getSkill(openworkWorkspaceId, trimmed, {
+          includeGlobal: isLocalWorkspace,
+        });
         return {
           name: result.item.name,
           path: result.item.path,

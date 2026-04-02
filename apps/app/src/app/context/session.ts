@@ -30,6 +30,7 @@ import {
   normalizeSessionStatus,
   safeStringify,
 } from "../utils";
+import { isToolPart } from "../types/parts";
 import { unwrap } from "../lib/opencode";
 import { recordDevLog } from "../lib/dev-log";
 import { abortSessionSafe } from "../lib/opencode-session";
@@ -387,9 +388,8 @@ export function createSessionStore(options: {
   };
 
   const toolErrorText = (part: Part) => {
-    if (part.type !== "tool") return "";
-    const record = part as any;
-    const state = (record.state ?? {}) as Record<string, unknown>;
+    if (!isToolPart(part)) return "";
+    const state = (part.state ?? {}) as Record<string, unknown>;
     const title = typeof state.title === "string" ? state.title : "";
     const error = typeof state.error === "string" ? state.error : "";
     const detail = typeof state.detail === "string" ? state.detail : "";
@@ -410,8 +410,10 @@ export function createSessionStore(options: {
   };
 
   const invalidToolNextStepHint = (part: Part) => {
-    const record = part as any;
-    const name = typeof record.tool === "string" ? record.tool : "";
+    if (!isToolPart(part)) {
+      return "Try again, or switch to an agent/prompt that only uses available tools in this worker.";
+    }
+    const name = typeof part.tool === "string" ? part.tool : "";
     const lower = name.toLowerCase();
     if (lower.includes("browser") || lower.includes("chrome") || lower.includes("devtools")) {
       return "Chrome MCP is not ready yet. Open the MCP tab, connect `Control Chrome`, then retry.";
@@ -434,8 +436,10 @@ export function createSessionStore(options: {
       setStore("sessionStatus", part.sessionID, "idle");
     }
 
-    const record = part as any;
-    const tool = typeof record.tool === "string" && record.tool.trim() ? record.tool.trim() : "(unknown tool)";
+    const tool =
+      isToolPart(part) && typeof part.tool === "string" && part.tool.trim()
+        ? part.tool.trim()
+        : "(unknown tool)";
     const hint = invalidToolNextStepHint(part);
     options.setError(`Invalid tool call: ${tool}.\n\n${hint}`);
   };

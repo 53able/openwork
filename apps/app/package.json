@@ -35,13 +35,13 @@
     "bump:set": "node scripts/bump-version.mjs --set"
   },
   "dependencies": {
-    "@openwork/ui": "workspace:*",
     "@codemirror/commands": "^6.8.0",
     "@codemirror/lang-markdown": "^6.3.3",
     "@codemirror/language": "^6.11.0",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.38.0",
     "@opencode-ai/sdk": "^1.1.31",
+    "@openwork/ui": "workspace:*",
     "@radix-ui/colors": "^3.0.0",
     "@solid-primitives/event-bus": "^1.1.2",
     "@solid-primitives/storage": "^4.3.3",
@@ -58,7 +58,8 @@
     "jsonc-parser": "^3.2.1",
     "lucide-solid": "^0.562.0",
     "marked": "^17.0.1",
-    "solid-js": "^1.9.0"
+    "solid-js": "^1.9.0",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.18",
