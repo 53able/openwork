@@ -7,9 +7,14 @@ export const VARIANT_PREF_KEY = "openwork.modelVariant";
 export const LANGUAGE_PREF_KEY = "openwork.language";
 export const HIDE_TITLEBAR_PREF_KEY = "openwork.hideTitlebar";
 
+/**
+ * Default model when no user or workspace preference exists.
+ * Keep aligned with OpenCode-offered IDs and with server session seed defaults
+ * (`openai` + `gpt-5.4` in `apps/server/src/opencode-db.ts`).
+ */
 export const DEFAULT_MODEL: ModelRef = {
-  providerID: "opencode",
-  modelID: "big-pickle",
+  providerID: "openai",
+  modelID: "gpt-5.4",
 };
 
 export const SUGGESTED_PLUGINS: SuggestedPlugin[] = [

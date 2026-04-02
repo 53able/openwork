@@ -463,6 +463,17 @@ pub fn ensure_workspace_files(workspace_path: &str, preset: &str) -> Result<(), 
             );
             config_changed = true;
         }
+
+        // Legacy model slug removed from OpenCode (see different-ai/openwork#1237).
+        if let Some(serde_json::Value::String(model)) = obj.get("model") {
+            if model == "opencode/big-pickle" {
+                obj.insert(
+                    "model".to_string(),
+                    serde_json::Value::String("openai/gpt-5.4".to_string()),
+                );
+                config_changed = true;
+            }
+        }
     }
 
     let required_plugins: Vec<&str> = match preset {

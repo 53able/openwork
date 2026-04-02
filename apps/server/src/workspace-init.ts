@@ -212,6 +212,42 @@ function mergePlugins(existing: string[], required: string[]): string[] {
   return next;
 }
 
+/**
+ * Legacy `model` slugs removed from OpenCode; replace on read/write so workspaces
+ * and templates stay valid (see https://github.com/different-ai/openwork/issues/1237).
+ */
+const LEGACY_OPENCODE_MODEL_SLUGS: Record<string, string> = {
+  "opencode/big-pickle": "openai/gpt-5.4",
+};
+
+/**
+ * Rewrites removed `model` values in an in-memory opencode config object.
+ *
+ * @returns Whether any replacement was applied.
+ */
+export function applyLegacyOpencodeModelReplacements(next: Record<string, unknown>): boolean {
+  const raw = next.model;
+  if (typeof raw !== "string") return false;
+  const replacement = LEGACY_OPENCODE_MODEL_SLUGS[raw.trim()];
+  if (!replacement) return false;
+  next.model = replacement;
+  return true;
+}
+
+/**
+ * If `opencode.jsonc` pins a removed model slug, rewrite it to the current default.
+ * Safe to call on workspace switch; no-op when the file is missing or already valid.
+ */
+export async function migrateLegacyOpencodeModelIfNeeded(workspaceRoot: string): Promise<boolean> {
+  const path = opencodeConfigPath(workspaceRoot);
+  const { data } = await readJsoncFile<Record<string, unknown>>(path, {});
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  const next: Record<string, unknown> = { ...data };
+  if (!applyLegacyOpencodeModelReplacements(next)) return false;
+  await writeJsoncFile(path, next);
+  return true;
+}
+
 async function ensureOpenworkAgent(workspaceRoot: string): Promise<void> {
   const agentsDir = join(workspaceRoot, ".opencode", "agents");
   const agentPath = join(agentsDir, "openwork.md");
@@ -299,6 +335,8 @@ async function ensureOpencodeConfig(workspaceRoot: string, preset: string): Prom
     }
     next.mcp = currentMcp;
   }
+
+  applyLegacyOpencodeModelReplacements(next);
 
   await writeJsoncFile(path, next);
 }
