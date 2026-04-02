@@ -19,6 +19,48 @@ import { tmpdir } from "os";
 import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Sidecar builds run `bun build --compile` against @opentui (uses `bun:ffi`).
+ * Bun before 1.3 fails to bundle that graph; CI pins 1.3.5+ (see .github/workflows).
+ */
+const assertMinimumBunVersion = () => {
+  const result = spawnSync("bun", ["--version"], { encoding: "utf8" });
+  if (result.error || result.status !== 0) {
+    console.error("Bun is required to build desktop sidecars. Install from https://bun.sh");
+    process.exit(1);
+  }
+  const raw = String(result.stdout ?? "")
+    .trim()
+    .replace(/^bun\s+v?/i, "")
+    .split(/\s+/)[0] ?? "";
+  const parts = raw.split(".").map((segment) => {
+    const digits = segment.replace(/\D/g, "");
+    return digits ? parseInt(digits, 10) : 0;
+  });
+  const min = [1, 3, 0];
+  let order = 0;
+  for (let i = 0; i < 3; i += 1) {
+    const a = parts[i] ?? 0;
+    const b = min[i] ?? 0;
+    if (a > b) {
+      order = 1;
+      break;
+    }
+    if (a < b) {
+      order = -1;
+      break;
+    }
+  }
+  if (order < 0) {
+    console.error(
+      `Bun >= 1.3.0 is required for sidecar builds (found ${raw}). CI uses Bun 1.3.5+. Upgrade: bun upgrade   or: brew upgrade bun`,
+    );
+    process.exit(1);
+  }
+};
+assertMinimumBunVersion();
+
 const readArg = (name) => {
   const raw = process.argv.slice(2);
   const direct = raw.find((arg) => arg.startsWith(`${name}=`));
